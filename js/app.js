@@ -1,8 +1,147 @@
-(function () {
+(function (root) {
   "use strict";
 
+  var TZ = "America/New_York";
+  var SLOTS = [9, 12, 17, 21];
+
+  function formatParts(date, options) {
+    var map = {};
+    var parts = new Intl.DateTimeFormat("en-US", options).formatToParts(date);
+    for (var i = 0; i < parts.length; i++) {
+      if (parts[i].type !== "literal") map[parts[i].type] = parts[i].value;
+    }
+    return map;
+  }
+
+  function partsInZone(date, timeZone) {
+    var p = formatParts(date, {
+      timeZone: timeZone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hour12: false,
+      hourCycle: "h23",
+    });
+    var hour = parseInt(p.hour, 10);
+    if (hour === 24) hour = 0;
+    return {
+      year: parseInt(p.year, 10),
+      month: parseInt(p.month, 10),
+      day: parseInt(p.day, 10),
+      hour: hour,
+      minute: parseInt(p.minute, 10),
+      second: parseInt(p.second, 10),
+    };
+  }
+
+  // Wall-clock time in America/New_York as a Date (UTC instant).
+  function zonedDate(year, month, day, hour, minute, second) {
+    if (second === undefined) second = 0;
+    var utc = Date.UTC(year, month - 1, day, hour, minute, second);
+    for (var i = 0; i < 2; i++) {
+      var got = partsInZone(new Date(utc), TZ);
+      var gotMs = Date.UTC(got.year, got.month - 1, got.day, got.hour, got.minute, got.second);
+      var wantMs = Date.UTC(year, month - 1, day, hour, minute, second);
+      utc += wantMs - gotMs;
+      if (wantMs === gotMs) break;
+    }
+    return new Date(utc);
+  }
+
+  function addDays(year, month, day, days) {
+    var dt = new Date(Date.UTC(year, month - 1, day + days));
+    return {
+      year: dt.getUTCFullYear(),
+      month: dt.getUTCMonth() + 1,
+      day: dt.getUTCDate(),
+    };
+  }
+
+  function dayPeriod(p) {
+    return (p.dayPeriod || "").toUpperCase().replace(/\./g, "");
+  }
+
+  function formatClock(date) {
+    var p = formatParts(date, {
+      timeZone: TZ,
+      hour: "numeric",
+      minute: "2-digit",
+      hour12: true,
+    });
+    return p.hour + ":" + p.minute + " " + dayPeriod(p) + " ET";
+  }
+
+  function formatClockShort(date) {
+    var p = formatParts(date, {
+      timeZone: TZ,
+      hour: "numeric",
+      minute: "2-digit",
+      hour12: true,
+    });
+    var label = p.minute === "00" ? p.hour + " " + dayPeriod(p) : p.hour + ":" + p.minute + " " + dayPeriod(p);
+    return label;
+  }
+
+  function nextSlot(from) {
+    if (!from) from = new Date();
+    var p = partsInZone(from, TZ);
+    var candidates = [];
+    for (var i = 0; i < SLOTS.length; i++) {
+      candidates.push(zonedDate(p.year, p.month, p.day, SLOTS[i], 0, 0));
+    }
+    var tmr = addDays(p.year, p.month, p.day, 1);
+    candidates.push(zonedDate(tmr.year, tmr.month, tmr.day, SLOTS[0], 0, 0));
+    for (var j = 0; j < candidates.length; j++) {
+      if (candidates[j].getTime() > from.getTime()) return candidates[j];
+    }
+    return candidates[candidates.length - 1];
+  }
+
+  var SCHEDULE_FULL = "UPDATED 9 AM · 12 PM · 5 PM · 9 PM ET";
+  var SCHEDULE_SHORT = "9 AM · 12 PM · 5 PM · 9 PM ET";
+
+  function formatUpdated(iso, now) {
+    var date = new Date(iso);
+    if (Number.isNaN(date.getTime())) {
+      return { full: SCHEDULE_FULL, short: SCHEDULE_SHORT };
+    }
+    if (!now) now = new Date();
+    var p = formatParts(date, {
+      timeZone: TZ,
+      month: "short",
+      day: "numeric",
+      hour: "numeric",
+      minute: "2-digit",
+      hour12: true,
+    });
+    var month = (p.month || "").toUpperCase();
+    var time = p.hour + ":" + p.minute + " " + dayPeriod(p) + " ET";
+    var timeShort = p.hour + ":" + p.minute + " " + dayPeriod(p);
+    var next = nextSlot(now);
+    return {
+      full: "UPDATED " + month + " " + p.day + " · " + time + " · NEXT " + formatClock(next),
+      short: month + " " + p.day + " · " + timeShort + " · NEXT " + formatClockShort(next),
+    };
+  }
+
+  root.OutageSchedule = {
+    TZ: TZ,
+    SLOTS: SLOTS,
+    partsInZone: partsInZone,
+    zonedDate: zonedDate,
+    nextSlot: nextSlot,
+    formatUpdated: formatUpdated,
+    formatClock: formatClock,
+    SCHEDULE_FULL: SCHEDULE_FULL,
+    SCHEDULE_SHORT: SCHEDULE_SHORT,
+  };
+
+  if (typeof document === "undefined") return;
+
   const FEED_URL = "data/headlines.json";
-  const TZ = "America/New_York";
 
   const CATEGORY_RULES = [
     {
@@ -56,7 +195,6 @@
     const diffS = Math.round((Date.now() - then.getTime()) / 1000);
     const abs = Math.abs(diffS);
     const rtf = new Intl.RelativeTimeFormat("en", { numeric: "auto" });
-    // Short, editorial labels: "2h ago" rather than "2 hours ago".
     if (abs < 45) return "just\u00a0now";
     if (abs < 3600) {
       const m = Math.round(abs / 60);
@@ -69,42 +207,6 @@
     const d = Math.round(abs / 86400);
     if (d <= 7) return diffS >= 0 ? d + "d\u00a0ago" : "in\u00a0" + d + "d";
     return rtf.format(-Math.sign(diffS) * d, "day");
-  }
-
-  function formatParts(date, options) {
-    const map = {};
-    for (const part of new Intl.DateTimeFormat("en-US", options).formatToParts(date)) {
-      if (part.type !== "literal") map[part.type] = part.value;
-    }
-    return map;
-  }
-
-  function formatUpdated(iso) {
-    const date = new Date(iso);
-    if (Number.isNaN(date.getTime())) {
-      return {
-        full: "UPDATED · 2:00 PM ET",
-        short: "UPDATED · 2:00 PM ET",
-      };
-    }
-    const p = formatParts(date, {
-      timeZone: TZ,
-      month: "short",
-      day: "numeric",
-      hour: "numeric",
-      minute: "2-digit",
-      hour12: true,
-    });
-    const month = (p.month || "").toUpperCase();
-    const day = p.day || "";
-    const hour = p.hour || "";
-    const minute = p.minute || "00";
-    const dayPeriod = (p.dayPeriod || "").toUpperCase().replace(/\./g, "");
-    const time = hour + ":" + minute + " " + dayPeriod + " ET";
-    return {
-      full: "UPDATED " + month + " " + day + " · " + time + " · NEXT 2:00 PM ET",
-      short: month + " " + day + " · " + time,
-    };
   }
 
   function setUpdated(iso) {
@@ -231,4 +333,8 @@
   }
 
   load();
-})();
+})(typeof globalThis !== "undefined" ? globalThis : this);
+
+if (typeof module !== "undefined" && module.exports) {
+  module.exports = globalThis.OutageSchedule;
+}

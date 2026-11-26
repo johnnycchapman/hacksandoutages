@@ -2,10 +2,11 @@ name: Update headlines
 
 on:
   schedule:
-    # 2:00 PM America/New_York is 18:00 UTC in EST (UTC-5) and 19:00 UTC in EDT (UTC-4).
-    # Both fire; the "Check Eastern Time hour" step only continues when local NY hour is 14.
-    - cron: "0 18 * * *"
-    - cron: "0 19 * * *"
+    # 9:00 AM, 12:00 PM, 5:00 PM, and 9:00 PM America/New_York.
+    # EST is UTC-5, EDT is UTC-4, so the UTC hours that can land on those
+    # local hours are 13/14 (9 AM), 16/17 (12 PM), 21/22 (5 PM), and 1/2 (9 PM).
+    # Both offsets fire; the gate step only continues when the NY hour is 9, 12, 17, or 21.
+    - cron: "0 1,2,13,14,16,17,21,22 * * *"
   workflow_dispatch:
 
 permissions:
@@ -24,11 +25,14 @@ jobs:
           HOUR=$(TZ=America/New_York date +%H)
           echo "Eastern hour is $HOUR"
           echo "hour=$HOUR" >> "$GITHUB_OUTPUT"
-          if [ "$HOUR" = "14" ]; then
-            echo "proceed=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "proceed=false" >> "$GITHUB_OUTPUT"
-          fi
+          case "$HOUR" in
+            09|12|17|21)
+              echo "proceed=true" >> "$GITHUB_OUTPUT"
+              ;;
+            *)
+              echo "proceed=false" >> "$GITHUB_OUTPUT"
+              ;;
+          esac
 
       - name: Fetch headlines
         if: github.event_name == 'workflow_dispatch' || steps.tz.outputs.proceed == 'true'

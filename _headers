@@ -1,0 +1,11 @@
+# Cloudflare Pages cache rules.
+# https://developers.cloudflare.com/pages/configuration/headers/
+
+/data/headlines.json
+  Cache-Control: no-cache
+
+/css/*
+  Cache-Control: public, max-age=300
+
+/js/*
+  Cache-Control: public, max-age=300
