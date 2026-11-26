@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Outage Wire — the latest outage headlines, updated daily at 2:00 PM ET.">
+  <title>Outage Wire</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&family=JetBrains+Mono:wght@400&family=Space+Grotesk:wght@500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="header-inner">
+      <a class="wordmark" href="./" aria-label="Outage Wire home">
+        <span class="status-dot" aria-hidden="true"></span>
+        <span class="wm-text"><span class="wm-outage">OUTAGE</span><span class="wm-slash">/</span><span class="wm-wire">WIRE</span></span>
+      </a>
+      <p class="updated" id="updated">
+        <span class="updated-full">UPDATED · 2:00 PM ET</span>
+        <span class="updated-short">UPDATED · 2:00 PM ET</span>
+      </p>
+    </div>
+  </header>
+
+  <main>
+    <div class="filters" id="filters" role="toolbar" aria-label="Filter headlines">
+      <button type="button" class="chip is-active" data-filter="All" aria-pressed="true">All</button>
+      <button type="button" class="chip" data-filter="Internet" aria-pressed="false">Internet</button>
+      <button type="button" class="chip" data-filter="Cloud" aria-pressed="false">Cloud</button>
+      <button type="button" class="chip" data-filter="Power" aria-pressed="false">Power</button>
+      <button type="button" class="chip" data-filter="Service" aria-pressed="false">Services</button>
+    </div>
+    <div id="feed" class="feed" aria-live="polite">
+      <p class="state">Loading headlines…</p>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <p>Headlines refresh daily at 2:00 PM ET. Sources link to original reporting.</p>
+  </footer>
+
+  <script src="js/app.js"></script>
+</body>
+</html>
