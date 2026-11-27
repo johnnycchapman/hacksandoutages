@@ -1,23 +1,26 @@
 # Outage Wire
 
-A small, dark, static site that lists the latest outage headlines — power, internet, cloud, and service disruptions. It has no build step and is meant to be hosted on **Cloudflare Pages** (free plan).
+A small, dark site that lists the latest outage headlines — power, internet, cloud, and service disruptions. It runs as a **single Cloudflare Worker** with [static assets](https://developers.cloudflare.com/workers/static-assets/) (free plan). There is no build step.
 
-Headlines refresh four times a day at **9:00 AM, 12:00 PM, 5:00 PM, and 9:00 PM America/New_York**. A scheduled GitHub Actions workflow pulls public Google News RSS feeds, dedupes stories, keeps the newest ~30 from the last 48 hours, and commits `data/headlines.json` if anything changed. Cloudflare Pages then redeploys automatically from that commit. The page reads the JSON file and renders a simple card list.
+Headlines refresh four times a day at **9:00 AM, 12:00 PM, 5:00 PM, and 9:00 PM America/New_York**. A scheduled handler on the Worker pulls public Google News RSS feeds, dedupes stories, keeps the newest ~30 from the last 48 hours, and writes `{updated_at, items}` to a KV namespace (`HEADLINES`, key `latest`). The page loads `/api/headlines` and falls back to a seed file at `data/headlines.json` if the API is unreachable.
 
 ## What’s in the repo
 
 ```
-index.html
-css/style.css
-js/app.js
-data/headlines.json          # generated; do not edit by hand
-scripts/fetch_headlines.py   # standard library only
-.github/workflows/update-headlines.yml
-_headers                     # Cloudflare Pages cache rules
-.nojekyll                    # harmless leftover; safe to keep
+public/                      # static assets served by the Worker
+  index.html
+  css/style.css
+  js/app.js
+  data/headlines.json        # seed file; the live list lives in KV
+  _headers
+src/
+  worker.js                  # fetch() + scheduled() handlers
+  headlines.js               # RSS parse, gate, category, severity
+scripts/fetch_headlines.py   # optional local seed refresh (stdlib only)
+wrangler.toml
+package.json
+tests/headlines.test.js
 ```
-
-Open `index.html` through any static server (Cloudflare Pages, or `python3 -m http.server`) — fetching the JSON file will not work from a `file://` URL.
 
 ## Import this repository
 
@@ -45,80 +48,121 @@ gh repo create outage-headlines --public --source=. --remote=origin --push
 # git push -u origin main
 ```
 
-## Host on Cloudflare Pages
+## Deploy on Cloudflare
 
-1. In the [Cloudflare dashboard](https://dash.cloudflare.com/), go to **Workers & Pages** → **Create** → **Pages** → **Connect to Git**.
-2. Authorize Cloudflare and select the GitHub repository you pushed or imported.
-3. Configure the build:
-   - **Framework preset:** None
-   - **Build command:** leave empty
-   - **Output directory:** `/`
-4. Save and deploy. Cloudflare will publish the site at a `*.pages.dev` URL and redeploy whenever `main` changes.
+You need a Cloudflare account. The Worker, static assets, KV, and a single cron trigger all fit on the **free plan**.
 
-The `_headers` file tells Cloudflare not to cache `data/headlines.json` (`Cache-Control: no-cache`) and to cache CSS and JS only briefly (5 minutes). `.nojekyll` is unused on Cloudflare and can stay.
+### 1. Log in and install
 
-GitHub Actions still does the fetching. Each scheduled (or manual) workflow run that commits an updated `data/headlines.json` triggers an automatic Pages redeploy, so the live site picks up the new headlines without a build step.
+```bash
+npm install
+npx wrangler login
+```
 
-### Custom domain
+### 2. Create the KV namespace and paste the id
 
-In the Pages project, open **Custom domains** → **Set up a custom domain**, enter your domain, and follow the DNS instructions. If the domain is already on Cloudflare, you can use an orange-clouded CNAME or an apex record as the dashboard suggests. If it is registered elsewhere, add the CNAME (or ALIAS/ANAME at the apex) that Cloudflare shows, then wait for the certificate to issue.
+```bash
+npx wrangler kv namespace create HEADLINES
+```
 
-### Builds and the free plan
+Copy the `id` it prints into `wrangler.toml`, replacing `REPLACE_WITH_YOUR_KV_NAMESPACE_ID`:
 
-The Cloudflare Pages free plan allows **500 builds per month**. This site refreshes at most four times a day, which is about **120 builds a month**, plus any manual workflow runs or other commits. That stays well within the free allowance. The workflow only commits (and therefore only triggers a deploy) when the headline file actually changed.
+```toml
+[[kv_namespaces]]
+binding = "HEADLINES"
+id = "your-id-here"
+```
 
-### Optional: Cloudflare Workers Cron
+### 3. Deploy
 
-A Cloudflare Worker with a cron trigger could fetch the feeds instead, but you would still need somewhere to store the JSON (for example KV or R2) and the front end would have to read it from there. This repo keeps **GitHub Actions** as the fetcher so the committed `data/headlines.json` stays the source of truth and Pages can deploy from git.
+```bash
+npx wrangler deploy
+```
 
-## Refresh headlines
+Wrangler will publish the Worker and the files under `public/` and print a `*.workers.dev` URL. The first request to `/api/headlines` (or the next scheduled run) fetches the feeds and stores them in KV.
 
-The workflow `Update headlines` runs on a schedule and can also be started by hand.
+Locally, without deploying:
 
-### Run it manually
+```bash
+npm run dev
+# then open http://localhost:8787
+```
 
-1. Open the repo on GitHub → **Actions**.
-2. Select **Update headlines**.
-3. Click **Run workflow**, then **Run workflow** again to confirm.
-4. The job runs `python3 scripts/fetch_headlines.py` and commits `data/headlines.json` if it changed.
+To exercise the cron handler in development:
 
-A manual run always proceeds, even if it is not one of the four scheduled times.
+```bash
+npx wrangler dev --test-scheduled
+curl "http://localhost:8787/__scheduled?cron=0+14+*+*+*"
+curl http://localhost:8787/api/headlines
+```
 
-To run the same script locally:
+The scheduled handler still gates on the current America/New_York hour, so a test call only writes when that hour is 9, 12, 17, or 21. `npm test` runs the RSS parser and gate unit tests (including a live-feed check).
+
+To refresh the seed file used as a fallback:
 
 ```bash
 python3 scripts/fetch_headlines.py
 ```
 
-It writes `data/headlines.json` with this shape:
+### Custom domain
+
+In the Cloudflare dashboard, open **Workers & Pages** → **outage-wire** → **Settings** → **Domains & Routes** (or **Triggers** → **Custom Domains**), add your domain, and follow the DNS instructions. If the domain is already on Cloudflare, you can usually attach it directly; otherwise add the CNAME (or apex record) that the dashboard shows and wait for the certificate to issue.
+
+### Git-connected alternative (Workers Builds)
+
+Instead of deploying from your laptop, connect the GitHub repo so Cloudflare [Workers Builds](https://developers.cloudflare.com/workers/ci-cd/builds/) deploys on every push to `main`:
+
+1. In **Workers & Pages** → **Create** → **Workers** (or your existing Worker) choose **Import a repository** / connect to Git.
+2. Set the Worker name to `outage-wire` (or match `wrangler.toml`).
+3. There is no build command and no separate output directory — Wrangler uses `public/` as configured in `wrangler.toml`.
+4. Create the `HEADLINES` KV namespace if you have not already, bind it as `HEADLINES`, and make sure the id in `wrangler.toml` (or the dashboard binding) matches.
+
+Cron triggers declared in `wrangler.toml` are applied on deploy. GitHub is only the source of the code; the Worker itself does the fetching.
+
+### Free-tier limits
+
+This project is sized for Cloudflare’s free plan:
+
+| Limit | Free plan | This project |
+|---|---|---|
+| Requests | 100,000 per day | Page views + `/api/headlines` |
+| KV writes | 1,000 per day | About 4 scheduled writes a day (plus a write if KV is empty on first request) |
+| Cron triggers | 5 per Worker | 1 trigger (`0 1,2,13,14,16,17,21,22 * * *`) |
+| CPU time per invocation | short (on the order of tens of milliseconds on the free plan) | Regex RSS parse is deliberately light; waiting on Google News does not count as CPU |
+
+If traffic grows, the first thing that would matter is the daily request cap, not KV or cron.
+
+### Change the refresh times
+
+Cloudflare cron is **UTC**, and Eastern Time switches between EST (UTC−5) and EDT (UTC−4). This Worker fires at minute 0 of UTC hours `1, 2, 13, 14, 16, 17, 21, 22`, then only writes when the local hour in `America/New_York` is `9`, `12`, `17`, or `21`.
+
+To pick different hours:
+
+1. Edit `triggers.crons` in `wrangler.toml` so it includes the UTC hours that can land on each target local hour in both standard and daylight time.
+2. Change `SLOT_HOURS` in `src/headlines.js` and `public/js/app.js` to the 24-hour local hours you want.
+3. Update the header and footer copy in `public/index.html` and this README.
+
+## JSON shape
+
+`/api/headlines` and the seed file use the same shape:
 
 ```json
 {
-  "updated_at": "2026-11-26T14:00:00Z",
+  "updated_at": "2026-11-27T14:00:00Z",
   "items": [
     {
       "title": "Headline",
       "source": "Reuters",
       "url": "https://...",
-      "published": "2026-11-26T13:00:00Z"
+      "published": "2026-11-27T13:00:00Z",
+      "category": "Power",
+      "major": false
     }
   ]
 }
 ```
 
-Sources are public Google News RSS search queries for `outage`, `service outage OR down`, `power outage`, and `internet outage OR AWS outage OR Azure outage`.
-
-### Change the refresh times
-
-GitHub scheduled workflows use **UTC** cron, and Eastern Time switches between EST (UTC−5) and EDT (UTC−4). This repo fires once at minute 0 of UTC hours `1, 2, 13, 14, 16, 17, 21, 22`, then only continues when the local hour in `America/New_York` is `09`, `12`, `17`, or `21` (9:00 AM, 12:00 PM, 5:00 PM, and 9:00 PM).
-
-To pick different hours, edit `.github/workflows/update-headlines.yml`:
-
-1. Change the `cron` expression so it includes the UTC hours that can land on each target local hour in both standard and daylight time.
-2. Change the `09|12|17|21` check in the **Check Eastern Time hour** step to the 24-hour local hours you want.
-3. Update the slot list in `js/app.js` (`SLOTS`), plus the header/footer copy in `index.html` and this README, so the page still describes the schedule accurately.
-
-`workflow_dispatch` is left as-is so you can always trigger a refresh from the Actions tab.
+Sources are public Google News RSS search queries for `outage`, `service outage OR down`, `power outage`, and `internet outage OR AWS outage OR Azure outage`. Categories are inferred as Cloud, Internet, Power, or Service; `major` is true when the title looks like a widespread or major event.
 
 ## License
 

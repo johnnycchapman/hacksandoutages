@@ -1,5 +1,5 @@
-# Cloudflare Pages cache rules.
-# https://developers.cloudflare.com/pages/configuration/headers/
+# Cloudflare Workers Static Assets header rules.
+# /api/headlines sets Cache-Control in the Worker itself.
 
 /data/headlines.json
   Cache-Control: no-cache

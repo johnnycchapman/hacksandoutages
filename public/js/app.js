@@ -141,7 +141,8 @@
 
   if (typeof document === "undefined") return;
 
-  const FEED_URL = "data/headlines.json";
+  const API_URL = "/api/headlines";
+  const SEED_URL = "data/headlines.json";
 
   const CATEGORY_RULES = [
     {
@@ -301,13 +302,25 @@
     setFilter(btn.getAttribute("data-filter"));
   });
 
+  async function fetchJson(url) {
+    const res = await fetch(url, { cache: "no-store" });
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    return res.json();
+  }
+
+  async function loadFeed() {
+    try {
+      return await fetchJson(API_URL + "?t=" + Date.now());
+    } catch (err) {
+      console.warn("API unavailable, falling back to seed file", err);
+      return fetchJson(SEED_URL + "?t=" + Date.now());
+    }
+  }
+
   async function load() {
     feedEl.innerHTML = '<p class="state">Loading headlines…</p>';
-    const url = FEED_URL + "?t=" + Date.now();
     try {
-      const res = await fetch(url, { cache: "no-store" });
-      if (!res.ok) throw new Error("HTTP " + res.status);
-      const data = await res.json();
+      const data = await loadFeed();
       const raw = Array.isArray(data.items) ? data.items : [];
       items = raw
         .filter((it) => it && it.title && it.url)
@@ -316,8 +329,8 @@
           source: it.source || "Unknown",
           url: it.url,
           published: it.published || "",
-          category: inferCategory(it.title, it.source || ""),
-          major: isMajor(it.title),
+          category: it.category || inferCategory(it.title, it.source || ""),
+          major: typeof it.major === "boolean" ? it.major : isMajor(it.title),
         }));
       if (data.updated_at) setUpdated(data.updated_at);
       if (!items.length) {
