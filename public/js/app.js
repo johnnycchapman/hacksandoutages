@@ -491,7 +491,11 @@
   });
 
   async function load() {
-    feedEl.innerHTML = '<p class="state">Loading headlines…</p>';
+    const initial = window.__INITIAL_HEADLINES__;
+    const hasInitial = initial && Array.isArray(initial.items) && initial.items.length > 0;
+    if (!hasInitial && !feedEl.querySelector(".seo-headlines")) {
+      feedEl.innerHTML = '<p class="state">Loading headlines…</p>';
+    }
     async function fetchJson(url) {
       const res = await fetch(url, { cache: "no-store" });
       if (!res.ok) throw new Error("HTTP " + res.status);
@@ -501,6 +505,10 @@
     }
 
     async function loadFeed() {
+      if (hasInitial) {
+        feedEl.setAttribute("data-source", "initial");
+        return initial;
+      }
       try {
         const data = await fetchJson(API_URL + "?t=" + Date.now());
         feedEl.setAttribute("data-source", "api");

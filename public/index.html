@@ -3,12 +3,34 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Outage Wire — the latest outage headlines, updated at 9 AM, 12 PM, 5 PM, and 9 PM ET.">
-  <title>Outage Wire</title>
+  <title>Outage Wire: Live Internet, Cloud & Power Outage Headlines</title>
+  <meta name="description" content="Track live internet, cloud, power, and major service outage headlines in one ticker. Updated four times daily at 9 AM, 12 PM, 5 PM, and 9 PM ET.">
+  <meta name="theme-color" content="#0B0D10">
+  <!--SEO_CANONICAL-->
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Outage Wire">
+  <meta property="og:title" content="Outage Wire: Live Internet, Cloud & Power Outage Headlines">
+  <meta property="og:description" content="Track live internet, cloud, power, and major service outage headlines in one ticker. Updated four times daily at 9 AM, 12 PM, 5 PM, and 9 PM ET.">
+  <meta property="og:url" content="{{ORIGIN}}/">
+  <meta property="og:image" content="{{ORIGIN}}/og-image.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Outage Wire — live internet, cloud, and power outage headlines">
+
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Outage Wire: Live Internet, Cloud & Power Outage Headlines">
+  <meta name="twitter:description" content="Track live internet, cloud, power, and major service outage headlines in one ticker. Updated four times daily at 9 AM, 12 PM, 5 PM, and 9 PM ET.">
+  <meta name="twitter:image" content="{{ORIGIN}}/og-image.png">
+
+  <!--SEO_JSONLD-->
+
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&family=JetBrains+Mono:wght@400&family=Space+Grotesk:wght@500;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=5">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&amp;family=JetBrains+Mono:wght@400&amp;family=Space+Grotesk:wght@500;600&amp;display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css?v=6">
 </head>
 <body>
   <header class="site-header">
@@ -25,6 +47,11 @@
   </header>
 
   <main>
+    <div class="intro">
+      <h1>Live Internet, Cloud, Power &amp; Service Outage Headlines</h1>
+      <p class="intro-text">The latest outage headlines from news sources worldwide, refreshed four times a day.</p>
+    </div>
+
     <div class="filters" id="filters" role="toolbar" aria-label="Filter headlines">
       <button type="button" class="chip is-active" data-filter="All" aria-pressed="true">All</button>
       <button type="button" class="chip" data-filter="Internet" aria-pressed="false">Internet</button>
@@ -32,8 +59,10 @@
       <button type="button" class="chip" data-filter="Power" aria-pressed="false">Power</button>
       <button type="button" class="chip" data-filter="Service" aria-pressed="false">Services</button>
     </div>
+
     <div id="feed" class="feed" aria-live="polite">
-      <p class="state">Loading headlines…</p>
+      <!--SEO_HEADLINES-->
+      <noscript><p class="state">Enable JavaScript for the scrolling headline ticker. The latest headlines are listed above.</p></noscript>
     </div>
   </main>
 
@@ -44,16 +73,21 @@
           <span class="card-meta-line" id="popup-meta"></span>
           <span class="pill" id="popup-pill"></span>
         </div>
-        <h2 class="card-title" id="popup-title"></h2>
+        <p class="card-title" id="popup-title"></p>
         <p class="popup-hint">Click again to open article · Click outside to resume</p>
       </a>
     </div>
   </div>
 
   <footer class="site-footer">
-    <p>Headlines refresh at 9:00 AM, 12:00 PM, 5:00 PM, and 9:00 PM ET. Sources link to original reporting.</p>
+    <section class="coverage" aria-labelledby="coverage-title">
+      <h2 id="coverage-title" class="coverage-title">About Outage Wire</h2>
+      <p>Outage Wire collects recent outage headlines into one ticker across four categories: <strong>Internet</strong> (ISPs, broadband, and connectivity), <strong>Cloud</strong> (AWS, Azure, Google Cloud, and CDN providers), <strong>Power</strong> (utility and grid outages), and <strong>Services</strong> (apps, banks, websites, and other online services). Headlines refresh at 9 AM, 12 PM, 5 PM, and 9 PM ET, and every headline links to the original reporting.</p>
+    </section>
+    <p class="footer-note">Headlines refresh at 9:00 AM, 12:00 PM, 5:00 PM, and 9:00 PM ET. Sources link to original reporting.</p>
   </footer>
 
-  <script src="js/app.js?v=5"></script>
+  <!--SEO_INITIAL-->
+  <script src="js/app.js?v=6"></script>
 </body>
 </html>

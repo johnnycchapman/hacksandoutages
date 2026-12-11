@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Outage Wire">
+  <rect width="64" height="64" rx="14" fill="#0B0D10"/>
+  <rect x="1" y="1" width="62" height="62" rx="13" fill="none" stroke="#23272E" stroke-width="2"/>
+  <circle cx="12.5" cy="32" r="4.5" fill="#FF5A5F"/>
+  <path d="M40.5 17 L31.5 47" stroke="#5EA8FF" stroke-width="4.5" stroke-linecap="round"/>
+  <circle cx="25.5" cy="32" r="6" fill="none" stroke="#E6E8EB" stroke-width="3.6"/>
+  <path d="M45 24.5 L48.3 40 L51.6 29.5 L54.9 40 L58.2 24.5" fill="none" stroke="#8A919B" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

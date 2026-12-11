@@ -1,11 +1,21 @@
 # Cloudflare Workers Static Assets header rules.
-# /api/headlines sets Cache-Control in the Worker itself.
+# /api/headlines sets Cache-Control and X-Robots-Tag in the Worker itself.
 
-/data/headlines.json
+/data/*
   Cache-Control: no-cache
+  X-Robots-Tag: noindex
 
 /css/*
   Cache-Control: public, max-age=300
 
 /js/*
   Cache-Control: public, max-age=300
+
+/favicon.svg
+  Cache-Control: public, max-age=86400
+
+/apple-touch-icon.png
+  Cache-Control: public, max-age=86400
+
+/og-image.png
+  Cache-Control: public, max-age=86400
