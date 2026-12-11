@@ -23,7 +23,7 @@ run_worker_first = ["/api/*"]
 #   npx wrangler kv namespace create HEADLINES
 [[kv_namespaces]]
 binding = "HEADLINES"
-id = "REPLACE_WITH_YOUR_KV_NAMESPACE_ID"
+id = "a31e0a2993a54e87adb440717512c217"
 
 # Cloudflare cron is UTC. These hours cover 9 AM, 12 PM, 5 PM, and 9 PM
 # America/New_York in both EST (UTC-5) and EDT (UTC-4). The Worker also
