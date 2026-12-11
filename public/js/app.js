@@ -141,7 +141,11 @@
 
   if (typeof document === "undefined") return;
 
-  const FEED_URL = "data/headlines.json";
+  // Worker KV-backed API (absolute so it works from any page path on the Worker).
+  // If it fails (e.g. the files are served by a plain static host), fall back to
+  // the relative seed file shipped in public/data/.
+  const API_URL = "/api/headlines";
+  const SEED_URL = "data/headlines.json";
 
   const CATEGORY_RULES = [
     {
@@ -488,12 +492,30 @@
 
   async function load() {
     feedEl.innerHTML = '<p class="state">Loading headlines…</p>';
-    const url = FEED_URL + "?t=" + Date.now();
-    try {
+    async function fetchJson(url) {
       const res = await fetch(url, { cache: "no-store" });
       if (!res.ok) throw new Error("HTTP " + res.status);
       const data = await res.json();
-      const raw = Array.isArray(data.items) ? data.items : [];
+      if (!data || !Array.isArray(data.items)) throw new Error("Unexpected response from " + url);
+      return data;
+    }
+
+    async function loadFeed() {
+      try {
+        const data = await fetchJson(API_URL + "?t=" + Date.now());
+        feedEl.setAttribute("data-source", "api");
+        return data;
+      } catch (err) {
+        console.warn("API unavailable, falling back to seed file", err);
+        const data = await fetchJson(SEED_URL + "?t=" + Date.now());
+        feedEl.setAttribute("data-source", "seed");
+        return data;
+      }
+    }
+
+    try {
+      const data = await loadFeed();
+      const raw = data.items;
       items = raw
         .filter((it) => it && it.title && it.url)
         .map((it) => ({
@@ -501,8 +523,8 @@
           source: it.source || "Unknown",
           url: it.url,
           published: it.published || "",
-          category: inferCategory(it.title, it.source || ""),
-          major: isMajor(it.title),
+          category: it.category || inferCategory(it.title, it.source || ""),
+          major: typeof it.major === "boolean" ? it.major : isMajor(it.title),
         }));
       if (data.updated_at) setUpdated(data.updated_at);
       if (!items.length) {

@@ -1,0 +1,33 @@
+# Outage Wire — Cloudflare Worker with static assets + a KV-backed headline API.
+#
+# Before deploying:
+#   1. npx wrangler login
+#   2. npx wrangler kv namespace create HEADLINES
+#   3. Paste the namespace id into kv_namespaces.id below
+#   4. npx wrangler deploy
+#
+# Do not commit a production secret; the id is not secret, just unique to
+# your account. Leave the placeholder until you have created the namespace.
+
+name = "outage-wire"
+main = "src/worker.js"
+compatibility_date = "2026-11-15"
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+# Run the Worker first for the API so /api/headlines is never shadowed.
+run_worker_first = ["/api/*"]
+
+# Replace the id with the value printed by:
+#   npx wrangler kv namespace create HEADLINES
+[[kv_namespaces]]
+binding = "HEADLINES"
+id = "REPLACE_WITH_YOUR_KV_NAMESPACE_ID"
+
+# Cloudflare cron is UTC. These hours cover 9 AM, 12 PM, 5 PM, and 9 PM
+# America/New_York in both EST (UTC-5) and EDT (UTC-4). The Worker also
+# gates in code so it only writes when the NY hour is 9, 12, 17, or 21.
+# This is a single cron trigger (the free plan allows 5 per Worker).
+[triggers]
+crons = ["0 1,2,13,14,16,17,21,22 * * *"]
