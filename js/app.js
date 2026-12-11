@@ -225,7 +225,114 @@
     updatedEl.title = full;
   }
 
+  const ROW_COUNT = 4;
+  const ROW_DIRS = ["left", "right", "left", "right"];
+  // Slightly varied speeds (px/sec) so the rows don't move in lockstep.
+  const ROW_SPEEDS = [34, 41, 37, 44];
+
+  const popupEl = document.getElementById("popup");
+  const popupCard = document.getElementById("popup-card");
+  const popupMeta = document.getElementById("popup-meta");
+  const popupPill = document.getElementById("popup-pill");
+  const popupTitle = document.getElementById("popup-title");
+
+  let openId = null;
+  let resizeTimer = 0;
+
+  function metaLine(it) {
+    return (
+      escapeHtml(it.source.toUpperCase()) +
+      " · " +
+      escapeHtml(it.category.toUpperCase()) +
+      " · " +
+      escapeHtml(relativeTime(it.published))
+    );
+  }
+
+  function pillHtml(major) {
+    return major
+      ? '<span class="pill pill--major">MAJOR</span>'
+      : '<span class="pill pill--degraded">DEGRADED</span>';
+  }
+
+  function cardHtml(it, id, duplicate) {
+    const cls = "card" + (it.major ? " card--major" : " card--degraded");
+    const dupAttrs = duplicate ? ' aria-hidden="true" tabindex="-1"' : "";
+    return (
+      '<a class="' +
+      cls +
+      '" data-id="' +
+      id +
+      '" href="' +
+      escapeHtml(it.url) +
+      '" target="_blank" rel="noopener noreferrer" draggable="false"' +
+      dupAttrs +
+      ">" +
+      '<div class="card-meta">' +
+      '<span class="card-meta-line">' +
+      metaLine(it) +
+      "</span>" +
+      pillHtml(it.major) +
+      "</div>" +
+      '<h2 class="card-title">' +
+      escapeHtml(it.title) +
+      "</h2>" +
+      "</a>"
+    );
+  }
+
+  function tracks() {
+    return Array.prototype.slice.call(feedEl.querySelectorAll(".ticker-track"));
+  }
+
+  // Make each half at least as wide as the row so the -50% loop never shows a gap.
+  function fillRows() {
+    const rows = feedEl.querySelectorAll(".ticker-row");
+    for (const row of rows) {
+      const half = row.querySelector(".ticker-half");
+      const track = row.querySelector(".ticker-track");
+      if (!half || !track) continue;
+      const base = half.getAttribute("data-base");
+      half.innerHTML = base;
+      const need = row.clientWidth + 40;
+      let guard = 0;
+      while (half.scrollWidth < need && guard < 40) {
+        // Append copies of the base cards, marked as duplicates for assistive tech.
+        const tmp = document.createElement("div");
+        tmp.innerHTML = base;
+        while (tmp.firstChild) {
+          const node = tmp.firstChild;
+          if (node.setAttribute) {
+            node.setAttribute("aria-hidden", "true");
+            node.setAttribute("tabindex", "-1");
+          }
+          half.appendChild(node);
+        }
+        guard++;
+      }
+      const second = half.cloneNode(true);
+      second.setAttribute("aria-hidden", "true");
+      for (const c of second.querySelectorAll(".card")) c.setAttribute("tabindex", "-1");
+      const old = track.querySelectorAll(".ticker-half");
+      for (let i = 1; i < old.length; i++) old[i].remove();
+      track.appendChild(second);
+
+      const halfWidth = half.getBoundingClientRect().width;
+      const speed = parseFloat(track.getAttribute("data-speed")) || 36;
+      const duration = Math.max(10, halfWidth / speed);
+      track.style.animationDuration = duration.toFixed(2) + "s";
+    }
+    if (openId !== null) markSelected(openId);
+  }
+
+  function markSelected(id) {
+    for (const c of feedEl.querySelectorAll(".card.is-selected")) c.classList.remove("is-selected");
+    if (id === null) return;
+    for (const c of feedEl.querySelectorAll('.card[data-id="' + id + '"]')) c.classList.add("is-selected");
+  }
+
   function render() {
+    closePopup(false);
     const visible =
       activeFilter === "All"
         ? items
@@ -236,45 +343,122 @@
         activeFilter === "All"
           ? "No recent outage headlines in the last 48 hours."
           : "No " + activeFilter.toLowerCase() + " outage headlines right now.";
+      feedEl.classList.remove("feed--ticker");
       feedEl.innerHTML = '<p class="state">' + escapeHtml(label) + "</p>";
       return;
     }
 
-    const html = visible
-      .map((it) => {
-        const major = it.major;
-        const pill = major
-          ? '<span class="pill pill--major">MAJOR</span>'
-          : '<span class="pill pill--degraded">DEGRADED</span>';
-        const meta =
-          escapeHtml(it.source.toUpperCase()) +
-          " · " +
-          escapeHtml(it.category.toUpperCase()) +
-          " · " +
-          escapeHtml(relativeTime(it.published));
-        const cls = "card" + (major ? " card--major" : " card--degraded");
-        return (
-          '<a class="' +
-          cls +
-          '" href="' +
-          escapeHtml(it.url) +
-          '" target="_blank" rel="noopener noreferrer">' +
-          '<div class="card-meta">' +
-          '<span class="card-meta-line">' +
-          meta +
-          "</span>" +
-          pill +
-          "</div>" +
-          '<h2 class="card-title">' +
-          escapeHtml(it.title) +
-          "</h2>" +
-          "</a>"
-        );
-      })
-      .join("");
+    const rows = [[], [], [], []];
+    visible.forEach((it, idx) => {
+      rows[idx % ROW_COUNT].push(idx);
+    });
+    // If a filter leaves fewer than 4 headlines, fill empty rows from the
+    // filtered set so all four rows keep moving.
+    for (let r = 0; r < ROW_COUNT; r++) {
+      if (!rows[r].length) rows[r].push(r % visible.length);
+    }
 
+    let html = "";
+    for (let r = 0; r < ROW_COUNT; r++) {
+      const base = rows[r]
+        .map((idx) => cardHtml(visible[idx], idx, false))
+        .join("");
+      html +=
+        '<div class="ticker-row" data-row="' +
+        r +
+        '" data-dir="' +
+        ROW_DIRS[r] +
+        '">' +
+        '<div class="ticker-track" data-dir="' +
+        ROW_DIRS[r] +
+        '" data-speed="' +
+        ROW_SPEEDS[r] +
+        '">' +
+        '<div class="ticker-half" data-base="' +
+        escapeHtml(base) +
+        '">' +
+        base +
+        "</div>" +
+        "</div>" +
+        "</div>";
+    }
+    feedEl.classList.add("feed--ticker");
     feedEl.innerHTML = html;
+    fillRows();
+    if (document.fonts && document.fonts.ready) {
+      document.fonts.ready.then(() => fillRows());
+    }
   }
+
+  function openPopup(id, item) {
+    openId = id;
+    document.body.classList.add("is-paused");
+    popupCard.href = item.url;
+    popupCard.className =
+      "card popup-card " + (item.major ? "card--major" : "card--degraded");
+    popupMeta.innerHTML = metaLine(item);
+    popupPill.className = "pill " + (item.major ? "pill--major" : "pill--degraded");
+    popupPill.textContent = item.major ? "MAJOR" : "DEGRADED";
+    popupTitle.textContent = item.title;
+    popupEl.hidden = false;
+    markSelected(id);
+  }
+
+  function closePopup(resume) {
+    if (openId === null && popupEl.hidden) {
+      if (resume !== false) document.body.classList.remove("is-paused");
+      return;
+    }
+    openId = null;
+    popupEl.hidden = true;
+    markSelected(null);
+    document.body.classList.remove("is-paused");
+  }
+
+  function visibleItems() {
+    return activeFilter === "All"
+      ? items
+      : items.filter((it) => it.category === activeFilter);
+  }
+
+  feedEl.addEventListener("click", (event) => {
+    const card = event.target.closest(".card");
+    if (!card || !feedEl.contains(card)) return;
+    event.preventDefault();
+    const id = parseInt(card.getAttribute("data-id"), 10);
+    const item = visibleItems()[id];
+    if (!item) return;
+    openPopup(id, item);
+  });
+
+  // Clicking the popped-up headline opens the article (native link, new tab).
+  popupCard.addEventListener("click", (event) => {
+    event.stopPropagation();
+  });
+
+  // Clicking anywhere off the popped-up headline closes it and resumes.
+  popupEl.addEventListener("click", (event) => {
+    if (popupCard.contains(event.target)) return;
+    closePopup(true);
+  });
+
+  document.addEventListener("click", (event) => {
+    if (openId === null) return;
+    if (popupEl.contains(event.target)) return;
+    if (event.target.closest && event.target.closest("#feed .card")) return;
+    closePopup(true);
+  });
+
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && openId !== null) closePopup(true);
+  });
+
+  window.addEventListener("resize", () => {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => {
+      if (feedEl.querySelector(".ticker-row")) fillRows();
+    }, 150);
+  });
 
   function showError(message) {
     feedEl.innerHTML =
@@ -286,6 +470,7 @@
   }
 
   function setFilter(next) {
+    closePopup(true);
     activeFilter = next;
     for (const btn of filtersEl.querySelectorAll(".chip")) {
       const on = btn.getAttribute("data-filter") === next;
