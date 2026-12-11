@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Fetch recent outage headlines from public Google News RSS feeds.
 
-Standard library only. Writes public/data/headlines.json as a seed file.
+Standard library only. Writes data/headlines.json at the repo root.
 """
 
 from __future__ import annotations
@@ -19,7 +19,7 @@ from email.utils import parsedate_to_datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-OUT_PATH = ROOT / "public" / "data" / "headlines.json"
+OUT_PATH = ROOT / "data" / "headlines.json"
 
 QUERIES = [
     "outage",
@@ -34,57 +34,6 @@ WINDOW = timedelta(hours=48)
 MAX_ITEMS = 30
 TIMEOUT_S = 20
 RETRIES = 2
-
-CATEGORY_RULES = [
-    (
-        "Cloud",
-        re.compile(
-            r"\b(aws|amazon web services|azure|microsoft azure|gcp|google cloud|"
-            r"oracle cloud|ibm cloud|cloudflare|fastly|akamai|heroku|digitalocean|"
-            r"ovh|linode|cloudfront|s3|ec2|cloud outage)\b",
-            re.I,
-        ),
-    ),
-    (
-        "Power",
-        re.compile(
-            r"\b(power outages?|power cut|blackout|brownout|electricit|power grid|"
-            r"utility|substation|transformer|pg&?e|con ?ed|national grid|duke energy|"
-            r"dominion energy|without power|lost power|power is out|no power|"
-            r"transmission line)\b",
-            re.I,
-        ),
-    ),
-    (
-        "Internet",
-        re.compile(
-            r"\b(internet|isp|broadband|fiber|wifi|wi-fi|dns|comcast|xfinity|"
-            r"spectrum|verizon fios|at&t internet|starlink|t-mobile home|optimum|"
-            r"cox communicat|centurylink|lumen|frontier communicat)\b",
-            re.I,
-        ),
-    ),
-]
-
-MAJOR_RE = re.compile(
-    r"\b(major|widespread|nationwide|statewide|global|worldwide|massive|"
-    r"catastrophic|millions|hundreds of thousands|complete outage|total outage|"
-    r"entire (network|grid|region|service|system)|all services|blackout)\b",
-    re.I,
-)
-
-
-def infer_category(title: str, source: str) -> str:
-    hay = f"{title} {source}"
-    for name, pattern in CATEGORY_RULES:
-        if pattern.search(hay):
-            return name
-    return "Service"
-
-
-def is_major(title: str) -> bool:
-    return bool(MAJOR_RE.search(title))
-
 
 UA = (
     "OutageWire/1.0 (+https://github.com/; headlines fetcher; "
@@ -234,8 +183,6 @@ def write_json(items: list[dict]) -> None:
                 "source": it["source"],
                 "url": it["url"],
                 "published": it["published"],
-                "category": infer_category(it["title"], it["source"]),
-                "major": is_major(it["title"]),
             }
             for it in items
         ],
